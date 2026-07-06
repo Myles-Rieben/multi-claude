@@ -1,0 +1,41 @@
+{
+  "name": "multi-claude",
+  "productName": "Multi-Claude",
+  "version": "0.1.0",
+  "description": "A macOS desktop app that tiles up to 6 of your live Claude chats, Projects, and Claude Code sessions in one grid — with broadcast, send-to, and completion alerts across panes.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "package": "npx --yes @electron/packager . --overwrite --platform=darwin --icon=icon.icns --app-bundle-id=com.myles.multiclaude --out=dist --ignore=dist --no-asar"
+  },
+  "keywords": [
+    "claude",
+    "claude-code",
+    "electron",
+    "desktop-app",
+    "macos",
+    "productivity",
+    "ai",
+    "multi-chat",
+    "llm"
+  ],
+  "author": "Myles Rieben",
+  "license": "MIT",
+  "homepage": "https://github.com/Myles-Rieben/multi-claude#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Myles-Rieben/multi-claude.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Myles-Rieben/multi-claude/issues"
+  },
+  "dependencies": {
+    "node-pty": "^1.0.0",
+    "@xterm/xterm": "^5.5.0",
+    "@xterm/addon-fit": "^0.10.0"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "@electron/rebuild": "^3.6.0"
+  }
+}

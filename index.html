@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<!--
+  index.html — THE SCREEN
+  Header: logo + Broadcast composer (message several panes at once) + ? help.
+  Grid: up to 6 panes, each a real claude.ai chat (Chat/Projects/Recents only —
+  Cowork & Code are desktop-only and can't run in a web cell).
+-->
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Multi-Claude</title>
+  <style>
+    :root {
+      --bg: #1b1a18;
+      --cell-bg: #262421;
+      --panel: #2a2825;
+      --border: #34322e;
+      --border-soft: #2c2a27;
+      --text: #f2f0ea;
+      --muted: #9a978e;
+      --accent: #d97757;
+      --accent-hover: #c86645;
+      --accent-soft: rgba(217, 119, 87, 0.13);
+      --sans: "Styrene B", "Styrene A", ui-sans-serif, -apple-system, system-ui,
+              "Segoe UI", Helvetica, "Helvetica Neue", Arial, sans-serif;
+      --serif: "Tiempos Text", "Tiempos", Georgia, "Times New Roman", serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: var(--sans); -webkit-font-smoothing: antialiased;
+      overflow: hidden; display: flex; flex-direction: column;
+    }
+
+    /* ============================ HEADER ============================ */
+    #header {
+      flex: 0 0 50px; height: 50px;
+      display: flex; align-items: center; gap: 12px;
+      padding: 0 12px 0 84px; /* left pad clears the floating window buttons */
+      background: var(--bg); border-bottom: 1px solid var(--border);
+      -webkit-app-region: drag; position: relative; z-index: 3;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+    .logo-sm { position: relative; width: 20px; height: 20px; }
+    .logo-sm span { position: absolute; top: 4px; left: 4px; width: 12px; height: 12px; border-radius: 4px; }
+    .ls-back  { translate: 3px -3px; background: rgba(217,119,87,0.32); }
+    .ls-mid   { translate: 0 0;      background: rgba(217,119,87,0.58); }
+    .ls-front { translate: -3px 3px; background: linear-gradient(180deg,#e78e6e,#c1583c); }
+    .brand .bw { font-size: 13px; font-weight: 600; color: var(--text); letter-spacing: 0.2px; }
+
+    /* Broadcast composer */
+    .broadcast { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; -webkit-app-region: no-drag; max-width: 760px; }
+    .bc-mega { flex: 0 0 auto; color: var(--muted); display: flex; align-items: center; }
+    #bc-input {
+      flex: 1 1 auto; min-width: 0; height: 34px;
+      background: #262421; border: 1px solid var(--border); border-radius: 10px;
+      color: var(--text); font-family: var(--sans); font-size: 13px; padding: 0 12px; outline: none;
+    }
+    #bc-input::placeholder { color: var(--muted); }
+    #bc-input:focus { border-color: rgba(217,119,87,0.5); }
+    #bc-send {
+      flex: 0 0 auto; height: 34px; padding: 0 13px; border-radius: 10px; border: none;
+      background: #322f2b; color: var(--muted); font-family: var(--sans); font-size: 13px; font-weight: 500;
+      cursor: pointer; white-space: nowrap; transition: all 0.14s ease;
+    }
+    #bc-send.ready { background: var(--accent); color: #fff; }
+    #bc-send.ready:hover { background: var(--accent-hover); }
+    .help-btn {
+      flex: 0 0 auto; -webkit-app-region: no-drag;
+      width: 28px; height: 28px; border-radius: 50%;
+      background: transparent; border: 1px solid var(--border); color: var(--muted);
+      cursor: pointer; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center;
+    }
+    .help-btn:hover { border-color: var(--accent); color: var(--accent); }
+    /* Completion-alerts bell, lit when enabled */
+    #alerts-btn.on { color: var(--accent); border-color: rgba(217,119,87,0.55); background: rgba(217,119,87,0.12); }
+
+    /* Border flash when a pane finishes generating */
+    @keyframes mcDoneFlash {
+      0%   { box-shadow: 0 0 0 0 rgba(217,119,87,0.0), inset 0 0 0 1px rgba(217,119,87,0.0); }
+      12%  { box-shadow: 0 0 18px 2px rgba(217,119,87,0.55), inset 0 0 0 2px rgba(217,119,87,0.9); }
+      100% { box-shadow: 0 0 0 0 rgba(217,119,87,0.0), inset 0 0 0 1px rgba(217,119,87,0.0); }
+    }
+    .cell.done-flash { animation: mcDoneFlash 1.3s ease-out 2; border-radius: 12px; }
+
+    /* ================================ GRID ================================== */
+    #grid {
+      position: relative; z-index: 1; flex: 1 1 auto;
+      display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr);
+      gap: 8px; padding: 8px; min-height: 0;
+    }
+    .cell {
+      position: relative; background: var(--cell-bg);
+      border: 1px solid var(--border); border-radius: 14px;
+      overflow: hidden; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .cell.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+    .cell.is-empty:hover { border-color: rgba(217,119,87,0.30); }
+
+    .dotfield { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+
+    .empty { position: relative; z-index: 1; flex: 1; display: flex; align-items: center; justify-content: center; }
+    .cell-actions { display: flex; flex-direction: column; gap: 7px; width: min(228px, 80%); }
+    .pill {
+      display: flex; align-items: center; gap: 11px; text-align: left;
+      padding: 10px 13px; border-radius: 11px;
+      background: #2f2d29; border: 1px solid rgba(255,255,255,0.11);
+      color: var(--text); cursor: pointer; font-family: var(--sans); font-size: 13.5px; font-weight: 500;
+      transition: all 0.14s ease;
+    }
+    .pill:hover { background: #37342f; border-color: rgba(255,255,255,0.18); transform: translateY(-1px); }
+    .pill .pic { flex: 0 0 auto; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+    .pill:hover .pic { color: var(--accent); }
+    .pill .plabel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .cell-header {
+      display: flex; align-items: center; gap: 5px; height: 34px; flex: 0 0 34px;
+      padding: 0 6px 0 9px; background: var(--panel); border-bottom: 1px solid var(--border);
+      font-size: 13px; color: var(--text); user-select: none; position: relative; z-index: 2;
+    }
+    .cell-title {
+      flex: 1; display: flex; align-items: center; gap: 8px; cursor: text;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500;
+    }
+    .cell-title::before { content: ''; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+    .rename-input {
+      flex: 1; min-width: 0; background: #171614; color: var(--text);
+      border: 1px solid rgba(217,119,87,0.55); border-radius: 6px;
+      padding: 2px 7px; font-family: var(--sans); font-size: 13px; font-weight: 500; outline: none;
+    }
+    .cell-btn { background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 4px 6px; border-radius: 6px; line-height: 1; display: flex; align-items: center; }
+    .cell-btn:hover { background: var(--accent-soft); color: var(--accent); }
+    .cell-btn.on { color: var(--accent); }
+    .cell webview { flex: 1 1 auto; width: 100%; border: none; position: relative; z-index: 1; }
+
+    /* ============================ SESSION POPOVER ============================ */
+    .options {
+      position: absolute; inset: 0; z-index: 12;
+      background: rgba(18,17,16,0.97); backdrop-filter: blur(6px);
+      display: flex; flex-direction: column; gap: 8px; padding: 16px; overflow-y: auto; animation: fadeIn 0.18s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .options .opt-head { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 600; margin: 2px 2px 4px; }
+    .opt { display: flex; align-items: center; gap: 12px; text-align: left; color: var(--text); background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; cursor: pointer; transition: all 0.14s ease; }
+    .opt:hover { background: var(--accent-soft); border-color: var(--accent); transform: translateX(2px); }
+    .opt .opt-ic { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent); }
+    .opt .opt-main { display: flex; flex-direction: column; min-width: 0; }
+    .opt .opt-label { font-weight: 600; font-size: 13.5px; color: #ece9e2; }
+    .opt .opt-sub { font-size: 11.5px; color: #a7a49b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .opt-close { position: absolute; top: 10px; right: 12px; background: transparent; border: none; color: var(--muted); font-size: 19px; cursor: pointer; line-height: 1; }
+    .opt-close:hover { color: var(--accent); }
+
+    /* ============================ WELCOME / SIGN-IN ====================== */
+    #welcome {
+      position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(60% 50% at 50% 30%, rgba(217,119,87,0.08), transparent 70%), var(--bg);
+    }
+    .w-card { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 28px; max-width: 92vw; text-align: center; }
+    .w-title { font-family: var(--serif); font-weight: 500; font-size: 44px; margin: 0; }
+    .w-tag { margin: 0; color: var(--muted); font-size: 15px; }
+    .w-status { font-size: 13px; color: var(--muted); }
+    .login-panel { width: min(620px, 92vw); height: min(540px, 62vh); margin-top: 4px; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--cell-bg); box-shadow: 0 24px 80px rgba(0,0,0,0.5); }
+    .login-panel webview { width: 100%; height: 100%; border: none; }
+    .w-skip { background: transparent; border: none; color: var(--muted); font-size: 12.5px; cursor: pointer; text-decoration: underline; }
+    .w-skip:hover { color: var(--accent); }
+
+    /* ============================ HELP / TUTORIAL ====================== */
+    #help {
+      position: fixed; inset: 0; z-index: 80; display: none;
+      align-items: center; justify-content: center;
+      background: rgba(10,9,8,0.6); backdrop-filter: blur(4px);
+    }
+    #help.show { display: flex; animation: fadeIn 0.2s ease; }
+    .help-card {
+      width: min(620px, 92vw); max-height: 84vh; overflow-y: auto;
+      background: #211f1d; border: 1px solid var(--border); border-radius: 18px;
+      box-shadow: 0 30px 90px rgba(0,0,0,0.6); padding: 26px 28px;
+    }
+    .help-card h1 { font-family: var(--serif); font-weight: 500; font-size: 26px; margin: 0 0 4px; }
+    .help-card .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 18px; }
+    .help-row { display: flex; gap: 13px; padding: 12px 0; border-top: 1px solid var(--border); }
+    .help-row:first-of-type { border-top: none; }
+    .help-ic { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; }
+    .help-row h3 { margin: 1px 0 3px; font-size: 14px; }
+    .help-row p { margin: 0; font-size: 13px; color: #c9c6bf; line-height: 1.5; }
+    .help-note { margin-top: 16px; font-size: 12px; color: var(--muted); line-height: 1.5; background: #1a1917; border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+    .help-close { float: right; background: transparent; border: none; color: var(--muted); font-size: 22px; cursor: pointer; line-height: 1; margin: -6px -6px 0 0; }
+    .help-close:hover { color: var(--accent); }
+
+    /* ============================ LAYOUT CABINET ====================== */
+    #cabinet {
+      position: fixed; top: 56px; right: 12px; z-index: 70; width: 300px;
+      background: #211f1d; border: 1px solid var(--border); border-radius: 14px;
+      box-shadow: 0 24px 70px rgba(0,0,0,0.5); padding: 14px; display: none;
+    }
+    #cabinet.show { display: block; animation: fadeIn 0.16s ease; }
+    .cab-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 600; margin-bottom: 11px; }
+    .cab-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .cab-item { cursor: pointer; border: 1px solid var(--border); border-radius: 10px; padding: 8px; background: #26241f; transition: all 0.14s ease; }
+    .cab-item:hover { border-color: rgba(217,119,87,0.55); }
+    .cab-item.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+    .cab-thumb { width: 100%; height: 44px; display: grid; gap: 3px; }
+    .cab-thumb i { background: #4a473f; border-radius: 3px; display: block; }
+    .cab-item.active .cab-thumb i { background: var(--accent); }
+    .cab-name { font-size: 11px; color: var(--muted); text-align: center; margin-top: 7px; }
+
+    /* ============================ LAUNCH LOADER ========================= */
+    #loader {
+      position: fixed; inset: 0; z-index: 100;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px;
+      background: radial-gradient(46% 38% at 50% 46%, rgba(217,119,87,0.09), transparent 70%), var(--bg);
+      transition: opacity 0.5s ease;
+    }
+    #loader.done { opacity: 0; pointer-events: none; }
+    .logo-mark { position: relative; width: 100px; height: 100px; }
+    .logo-mark::after { content: ''; position: absolute; inset: -12px; border-radius: 34px; pointer-events: none; animation: lglow 2s ease-in-out 0.7s infinite; }
+    @keyframes lglow { 0%,100% { box-shadow: 0 0 26px 2px rgba(217,119,87,0); } 50% { box-shadow: 0 0 42px 9px rgba(217,119,87,0.20); } }
+    .lp { position: absolute; top: 18px; left: 18px; width: 64px; height: 64px; border-radius: 17px; opacity: 0; scale: 0.5; animation: lpop 0.62s cubic-bezier(0.18, 0.9, 0.3, 1.25) forwards; }
+    @keyframes lpop { 0% { opacity: 0; scale: 0.5; } 70% { opacity: 1; scale: 1.07; } 100% { opacity: 1; scale: 1; } }
+    .lp-back  { translate: 17px -17px; background: rgba(217,119,87,0.30); animation-delay: 0.1s; }
+    .lp-mid   { translate: 0 0;        background: rgba(217,119,87,0.58); animation-delay: 0.26s; }
+    .lp-front { translate: -17px 17px; background: linear-gradient(180deg, #e78e6e, #c1583c); animation-delay: 0.42s; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+    .lp-bar { position: absolute; top: 12px; left: 12px; right: 12px; height: 8px; border-radius: 5px; background: rgba(255,242,233,0.5); }
+    .load-word { font-family: var(--serif); font-size: 18px; color: var(--muted); letter-spacing: 0.3px; opacity: 0; animation: wordIn 0.7s ease 0.6s forwards; }
+    @keyframes wordIn { to { opacity: 0.9; } }
+
+    /* ---- Broadcast select toggle (made obvious) ---- */
+    .cell-btn.select-toggle {
+      width: 20px; height: 20px; padding: 0; justify-content: center;
+      border: 1px solid var(--border); border-radius: 50%; color: var(--muted);
+    }
+    .cell-btn.select-toggle:hover { border-color: var(--accent); color: var(--accent); background: transparent; }
+    .cell-btn.select-toggle.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    body.bc-active .cell-btn.select-toggle:not(.on) {
+      border-color: rgba(217,119,87,0.75); color: var(--accent);
+      animation: selpulse 1.4s ease-in-out infinite;
+    }
+    @keyframes selpulse { 0%,100% { box-shadow: 0 0 0 0 rgba(217,119,87,0); } 50% { box-shadow: 0 0 0 3px rgba(217,119,87,0.20); } }
+
+    /* ---- Interactive tour ---- */
+    .tour-spot { position: fixed; border: 2px solid var(--accent); border-radius: 10px; box-shadow: 0 0 0 9999px rgba(8,7,6,0.66); z-index: 200; pointer-events: none; transition: all 0.2s ease; }
+    .tour-tip { position: fixed; z-index: 201; width: 290px; max-width: 86vw; background: #211f1d; border: 1px solid var(--border); border-radius: 12px; padding: 14px 15px; box-shadow: 0 20px 60px rgba(0,0,0,0.55); }
+    .tour-h { font-weight: 600; font-size: 14px; margin-bottom: 5px; }
+    .tour-b { color: #c9c6bf; line-height: 1.5; font-size: 13px; }
+    .tour-b b { color: var(--text); }
+    .tour-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 13px; }
+    .tour-count { font-size: 11px; color: var(--muted); }
+    .tour-actions button { background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: 8px; padding: 5px 11px; font-size: 12px; cursor: pointer; margin-left: 6px; font-family: var(--sans); }
+    .tour-actions .tour-next { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .tour-actions button:hover { border-color: var(--accent); }
+
+    /* ---- Toast ---- */
+    #mc-toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(20px); z-index: 210; background: #2a2825; border: 1px solid var(--border); color: var(--text); font-size: 13px; padding: 10px 16px; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,0.5); opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease; }
+    #mc-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ---- Terminal pane ---- */
+    .term-host { flex: 1 1 auto; min-height: 0; position: relative; background: #1b1a18; overflow: hidden; }
+    .term-host .xterm { position: absolute; inset: 0; padding: 6px 8px; }
+    .term-err { padding: 16px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+
+    ::-webkit-scrollbar { width: 9px; }
+    ::-webkit-scrollbar-thumb { background: #34322e; border-radius: 5px; }
+    ::-webkit-scrollbar-thumb:hover { background: #44423b; }
+  </style>
+  <link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css" />
+  <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+</head>
+<body>
+  <div id="header">
+    <div class="brand">
+      <div class="logo-sm"><span class="ls-back"></span><span class="ls-mid"></span><span class="ls-front"></span></div>
+      <span class="bw">Multi-Claude</span>
+    </div>
+    <div class="broadcast">
+      <span class="bc-mega" title="Broadcast">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h2l4 3.5V6.5L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 8.5a4 4 0 0 1 0 7"/><path d="M18 6a7 7 0 0 1 0 12"/></svg>
+      </span>
+      <input id="bc-input" placeholder="Message the selected panes…" />
+      <button id="bc-send">Send</button>
+    </div>
+    <button id="alerts-btn" class="help-btn" title="Completion alerts">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+    </button>
+    <button id="layout-btn" class="help-btn" title="Layout">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="8" height="18" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+    </button>
+    <button id="help-btn" class="help-btn" title="How it works">?</button>
+  </div>
+
+  <div id="grid"></div>
+
+  <!-- Layout "cabinet" -->
+  <div id="cabinet">
+    <div class="cab-title">Layout</div>
+    <div id="cab-grid" class="cab-grid"></div>
+  </div>
+
+  <!-- Help / tutorial -->
+  <div id="help">
+    <div class="help-card">
+      <button class="help-close" id="help-close">×</button>
+      <h1>How Multi-Claude works</h1>
+      <p class="sub">Up to six live Claude chats, side by side — plus a few superpowers.</p>
+
+      <div class="help-row">
+        <span class="help-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.4 9.6a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M13.3 6.7l3 3"/></svg></span>
+        <div><h3>Start a session</h3><p>Click a pill in any empty pane: <b>New chat</b>, <b>Projects</b>, or <b>Recent chats</b>. Each pane is the real claude.ai. (Cowork and Claude Code are desktop-only apps, so they can't run inside a web pane — chats, projects and recents do.)</p></div>
+      </div>
+
+      <div class="help-row">
+        <span class="help-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="11" rx="2"/><path d="M7 19h10"/></svg></span>
+        <div><h3>Use Claude's sidebar</h3><p>Inside a pane, open Claude's own sidebar (top-left toggle) to jump to any chat or project. The pane remembers where you left off.</p></div>
+      </div>
+
+      <div class="help-row">
+        <span class="help-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h2l4 3.5V6.5L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 8.5a4 4 0 0 1 0 7"/></svg></span>
+        <div><h3>Broadcast to panes</h3><p>Click the <b>◎ target</b> in a pane's header to select it (its border turns orange). Select as many as you like, type once in the <b>top bar</b>, and hit <b>Send</b> — the same message goes to every selected chat at once. Great for asking several projects or personas the same thing.</p></div>
+      </div>
+
+      <div class="help-row">
+        <span class="help-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.4 9.6a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M13.3 6.7l3 3"/></svg></span>
+        <div><h3>Rename a pane</h3><p>Double-click a pane's title (or click the <b>✎</b>) to give it your own name. It sticks even when the chat's title changes.</p></div>
+      </div>
+
+      <div class="help-row">
+        <span class="help-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></span>
+        <div><h3>Manage</h3><p>Use <b>⟳</b> to reload a pane and <b>✕</b> to close it back to the pill menu. Your whole layout is remembered between launches.</p></div>
+      </div>
+
+      <p class="help-note"><b>Heads-up:</b> Broadcast types into the real Claude composer for you, so it's a best-effort feature — if Claude changes its interface it may pause until updated. You can always type in a pane directly.</p>
+    </div>
+  </div>
+
+  <div id="welcome">
+    <div class="w-card">
+      <h1 class="w-title">Multi-Claude</h1>
+      <p class="w-tag">All your Claude chats, side by side</p>
+      <div id="w-status" class="w-status" style="display:none">Sign in to Claude to continue</div>
+      <div class="login-panel"><webview id="login-view" partition="persist:claude" allowpopups="true"></webview></div>
+      <button id="w-skip" class="w-skip" style="display:none">I'm signed in — continue →</button>
+    </div>
+  </div>
+
+  <div id="loader">
+    <div class="logo-mark">
+      <span class="lp lp-back"></span><span class="lp lp-mid"></span><span class="lp lp-front"><i class="lp-bar"></i></span>
+    </div>
+    <div class="load-word">Multi-Claude</div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
